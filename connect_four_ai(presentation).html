@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connect Four AI - Minimax & Alpha-Beta</title>
+    <style>
+        :root {
+            --bg: #1a1a2e; --panel: #16213e; --accent: #0f3460; --text: #e0e0e0;
+            --gold: #f0c040; --red: #e94560; --yellow: #f5c518; --green: #4caf84; --border: #2a3a5c;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: var(--bg); color: var(--text);
+            display: flex; flex-direction: column; align-items: center;
+            min-height: 100vh; padding: 20px;
+        }
+        h1 {
+            font-size: 2rem; margin-bottom: 5px;
+            background: linear-gradient(135deg, #e94560, #f5c518);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .subtitle { color: #8899aa; margin-bottom: 20px; font-size: 0.95rem; }
+        .container { display: flex; flex-wrap: wrap; gap: 25px; justify-content: center; max-width: 1200px; width: 100%; }
+        .board-section {
+            background: var(--panel); border-radius: 16px; padding: 25px;
+            border: 1px solid var(--border); display: flex;
+            flex-direction: column; align-items: center; width: 540px;
+        }
+        .board {
+            display: grid; grid-template-columns: repeat(7, 62px);
+            grid-template-rows: repeat(6, 62px); gap: 5px;
+            background: #1a3a5c; padding: 10px; border-radius: 12px;
+            width: fit-content;
+        }
+        .cell {
+            width: 62px; height: 62px; background: #0d2137; border-radius: 50%;
+            cursor: pointer; transition: background 0.2s, transform 0.2s, box-shadow 0.2s;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 28px; font-weight: bold;
+        }
+        .cell:hover { background: #1a3f5c; transform: scale(1.05); }
+        .cell.player1 { background: var(--red); box-shadow: 0 0 15px rgba(233,69,96,0.5); }
+        .cell.player2 { background: var(--yellow); box-shadow: 0 0 15px rgba(245,197,24,0.5); }
+        .cell.win-cell { animation: pulse 0.6s infinite alternate; }
+        @keyframes pulse { 0% { box-shadow: 0 0 8px rgba(255,255,255,0.4); } 100% { box-shadow: 0 0 22px rgba(255,255,255,0.9); } }
+        .column-indicator { display: flex; gap: 5px; margin-bottom: 8px; padding: 0 10px; }
+        .col-btn {
+            width: 62px; height: 28px; line-height: 28px; text-align: center;
+            color: #8899aa; font-size: 0.85rem; font-weight: bold; cursor: pointer;
+            border-radius: 6px; transition: all 0.2s;
+        }
+        .col-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+        .game-status {
+            margin-top: 15px; font-size: 1.1rem; font-weight: bold;
+            height: 30px; display: flex; align-items: center; gap: 10px;
+        }
+        .status-dot { width: 16px; height: 16px; border-radius: 50%; display: inline-block; }
+        .status-dot.red { background: var(--red); } .status-dot.yellow { background: var(--yellow); }
+        .live-analysis {
+            background: #0a0e1a; border-radius: 12px; padding: 16px;
+            margin-top: 15px; width: 100%; border: 1px solid var(--border);
+            min-height: 120px;
+        }
+        .live-analysis .title { font-size: 0.9rem; color: var(--gold); margin-bottom: 10px; font-weight: bold; }
+        .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; height: 20px; }
+        .bar-label { width: 80px; font-weight: bold; font-size: 0.85rem; } .bar-label.red { color: var(--red); } .bar-label.yellow { color: var(--yellow); }
+        .bar-bg { flex: 1; height: 18px; background: #1a2a40; border-radius: 9px; overflow: hidden; }
+        .bar-fill { height: 100%; border-radius: 9px; transition: width 0.3s; }
+        .bar-fill.red { background: linear-gradient(90deg, #c0392b, #e94560); } .bar-fill.yellow { background: linear-gradient(90deg, #d4a017, #f5c518); }
+        .bar-value { width: 70px; font-size: 0.85rem; text-align: right; font-family: 'Courier New', monospace; }
+        .score-summary { display: flex; justify-content: space-between; margin-top: 5px; font-size: 0.85rem; color: #8899aa; flex-wrap: wrap; }
+        .advantage-tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.8rem; font-weight: bold; margin-top: 4px; }
+        .advantage-tag.red { background: rgba(233,69,96,0.2); color: var(--red); } .advantage-tag.yellow { background: rgba(245,197,24,0.2); color: var(--yellow); } .advantage-tag.draw { background: rgba(150,150,150,0.2); color: #aaa; }
+        .control-panel {
+            background: var(--panel); border-radius: 16px; padding: 25px;
+            border: 1px solid var(--border); display: flex;
+            flex-direction: column; gap: 15px; min-width: 340px; width: 340px;
+        }
+        .panel-title { font-size: 1.3rem; font-weight: bold; margin-bottom: 5px; color: var(--gold); }
+        .mode-selector { display: flex; flex-direction: column; gap: 8px; }
+        .mode-selector label {
+            display: flex; align-items: center; gap: 8px; padding: 10px 14px;
+            background: var(--accent); border-radius: 8px; cursor: pointer;
+            transition: all 0.2s; border: 1px solid transparent;
+        }
+        .mode-selector label:hover { border-color: var(--gold); } .mode-selector input[type="radio"] { accent-color: var(--gold); width: 18px; height: 18px; }
+        .setting-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .setting-row label { white-space: nowrap; color: #aab; font-size: 0.9rem; }
+        select, input[type="number"] { padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--accent); color: var(--text); font-size: 0.9rem; outline: none; }
+        select:focus, input[type="number"]:focus { border-color: var(--gold); }
+        .btn { padding: 12px 20px; border-radius: 8px; border: none; font-size: 1rem; font-weight: bold; cursor: pointer; transition: all 0.2s; color: #fff; }
+        .btn-primary { background: var(--red); } .btn-primary:hover { background: #ff5a7a; transform: translateY(-1px); }
+        .btn-secondary { background: var(--accent); } .btn-secondary:hover { background: #1a4f80; transform: translateY(-1px); }
+        .btn-gold { background: #c8960c; } .btn-gold:hover { background: #e0a800; transform: translateY(-1px); }
+        .btn-pause { background: #e67e22; } .btn-pause:hover { background: #f0932b; }
+        .btn-pause.paused { background: #27ae60; } .btn-pause.paused:hover { background: #2ecc71; }
+        .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+        .speed-control { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 10px; background: var(--accent); border-radius: 8px; }
+        .speed-control label { color: #aab; font-size: 0.85rem; white-space: nowrap; } .speed-control input[type="range"] { flex: 1; accent-color: var(--gold); }
+        .stats-panel { background: #0a0e1a; border-radius: 10px; padding: 12px 16px; font-family: 'Courier New', monospace; font-size: 0.85rem; line-height: 1.6; border: 1px solid var(--border); min-height: 60px; }
+        .stats-panel .label { color: #8899aa; } .stats-panel .value { color: var(--gold); font-weight: bold; }
+        .benchmark-panel { background: #0a0e1a; border-radius: 10px; padding: 16px; border: 1px solid var(--border); max-height: 300px; overflow-y: auto; font-size: 0.85rem; }
+        .benchmark-panel table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+        .benchmark-panel th { background: var(--accent); padding: 8px 6px; text-align: center; font-size: 0.75rem; color: var(--gold); }
+        .benchmark-panel td { padding: 6px; text-align: center; border-bottom: 1px solid #1a2a3a; } .benchmark-panel tr:hover td { background: rgba(255,255,255,0.03); }
+        .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: var(--red); color: #fff; padding: 12px 24px; border-radius: 8px; font-weight: bold; z-index: 100; animation: fadeInOut 2s ease forwards; pointer-events: none; }
+        @keyframes fadeInOut { 0% { opacity: 0; top: -50px; } 15% { opacity: 1; top: 20px; } 75% { opacity: 1; top: 20px; } 100% { opacity: 0; top: -50px; } }
+        @media (max-width: 800px) {
+            .board-section { width: auto; }
+            .board { grid-template-columns: repeat(7, 44px); grid-template-rows: repeat(6, 44px); gap: 3px; }
+            .cell { width: 44px; height: 44px; font-size: 20px; } .col-btn { width: 44px; font-size: 0.7rem; }
+            .container { flex-direction: column; align-items: center; } .control-panel { min-width: auto; width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <h1>🎮 Connect Four AI</h1>
+    <p class="subtitle">Strict Minimax &amp; Alpha‑Beta — Textbook Implementation / 严格教科书实现</p>
+    <div class="container">
+        <div class="board-section">
+            <div class="column-indicator" id="colIndicators"></div>
+            <div class="board" id="board"></div>
+            <div class="game-status" id="gameStatus"><span class="status-dot red"></span> Red's turn / 红方回合</div>
+            <div class="live-analysis" id="liveAnalysis">
+                <div class="title">📊 Live Analysis / 实时局面分析 (独立评估)</div>
+                <div class="bar-row"><span class="bar-label red">🔴 Red / 红方</span><div class="bar-bg"><div class="bar-fill red" id="redBar" style="width:50%"></div></div><span class="bar-value" id="redScore">0</span></div>
+                <div class="bar-row"><span class="bar-label yellow">🟡 Yellow / 黄方</span><div class="bar-bg"><div class="bar-fill yellow" id="yellowBar" style="width:50%"></div></div><span class="bar-value" id="yellowScore">0</span></div>
+                <div class="score-summary"><span id="advantageText">Even / 均势</span><span id="winRateText">Red 50% vs Yellow 50%</span></div>
+            </div>
+            <div class="speed-control" id="speedControl" style="display:flex;">
+                <label>🐇 Fast / 快</label>
+                <input type="range" id="speedSlider" min="100" max="2000" value="800" step="100" oninput="updateSpeed()">
+                <label>🐢 Slow / 慢</label>
+                <span id="speedLabel" style="color:var(--gold);font-weight:bold;min-width:35px;">0.8s</span>
+            </div>
+            <div class="btn-group" style="margin-top:12px;">
+                <button class="btn btn-secondary" onclick="undoMoveAction()" id="btnUndo" disabled>⟲ Undo / 悔棋</button>
+                <button class="btn btn-secondary" onclick="resetGame()">🔄 Restart / 重新开始</button>
+                <button class="btn btn-pause" onclick="togglePause()" id="btnPause">⏸️ Pause / 暂停</button>
+            </div>
+        </div>
+        <div class="control-panel">
+            <div class="panel-title">⚙️ Game Settings / 游戏设置</div>
+            <div class="mode-selector">
+                <label><input type="radio" name="mode" value="pvp" onclick="switchMode('pvp')"> 👤 vs 👤 Human vs Human / 双人对战</label>
+                <label><input type="radio" name="mode" value="random" onclick="switchMode('random')"> 👤 vs 🤖 Random AI</label>
+                <label><input type="radio" name="mode" value="greedy" onclick="switchMode('greedy')"> 👤 vs 🤖 Greedy AI</label>
+                <label><input type="radio" name="mode" value="minimax" onclick="switchMode('minimax')"> 👤 vs 🧠 Minimax AI</label>
+                <label><input type="radio" name="mode" value="alphabeta" onclick="switchMode('alphabeta')"> 👤 vs ⚡ Alpha-Beta AI</label>
+                <label><input type="radio" name="mode" value="aivsai" onclick="switchMode('aivsai')" checked> 🤖 vs 🤖 AI vs AI / AI 对战</label>
+            </div>
+            <div class="setting-row" id="depthSetting"><label for="depth">🔍 Search Depth / 搜索深度:</label><input type="number" id="depth" value="6" min="2" max="10" style="width:60px;"></div>
+            <div class="setting-row" id="ai1Setting" style="display:flex;">
+                <label for="ai1Type">🤖 AI 1 (Red / 先手):</label>
+                <select id="ai1Type"><option value="minimax" selected>Minimax</option><option value="alphabeta">Alpha-Beta</option></select>
+            </div>
+            <div class="setting-row" id="ai2Setting" style="display:flex;">
+                <label for="ai2Type">🤖 AI 2 (Yellow / 后手):</label>
+                <select id="ai2Type"><option value="minimax">Minimax</option><option value="alphabeta" selected>Alpha-Beta</option></select>
+            </div>
+            <div class="btn-group"><button class="btn btn-primary" onclick="resetGame()">▶ Start / 开始游戏</button><button class="btn btn-gold" onclick="aiMove()" id="btnAiMove">🤖 AI Move / 让AI走</button></div>
+            <div class="stats-panel" id="statsPanel"><span class="label">Waiting for game... / 等待游戏开始</span></div>
+            <div class="panel-title" style="margin-top:5px;">📊 Benchmark / 基准测试</div>
+            <div class="setting-row"><label>Depth / 深度:</label><input type="number" id="benchDepth" value="6" min="2" max="10" style="width:60px;"><label>Games / 局数:</label><input type="number" id="benchGames" value="10" min="1" max="100" style="width:60px;"></div>
+            <button class="btn btn-gold" onclick="runBenchmark()">🚀 Run Benchmark / 运行基准测试</button>
+            <div class="benchmark-panel" id="benchmarkPanel"><span style="color:#8899aa;">Click to run... / 点击运行</span></div>
+        </div>
+    </div>
+
+    <script>
+        // ===================== Constants / 常量 =====================
+        const ROWS = 6, COLS = 7, CONNECT = 4;
+        const WIN_SCORE = 1000000, FOUR_SCORE = 100000, THREE_SCORE = 100,
+              TWO_SCORE = 10, CENTER_SCORE = 3, OPP_THREE_SCORE = -120, OPP_TWO_SCORE = -15;
+
+        let board, currentPlayer, gameOver, winner, winCells;
+        let gameMode = 'aivsai', searchDepth = 6;
+        let moveHistory = [], aiThinking = false;
+        let aiPaused = false, aiTimeoutId = null, aiDelay = 800;
+        let stats = { expanded:0, leaf:0, pruned:0, evalCalls:0, maxDepth:0, timeMs:0, score:0 };
+
+        // ===================== Board Operations / 棋盘操作 =====================
+        function initBoard() {
+            board = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+            currentPlayer = 1; gameOver = false; winner = 0; winCells = [];
+            moveHistory = []; aiThinking = false;
+        }
+        function getValidMoves() {
+            const order = [3,2,4,1,5,0,6], moves = [];
+            for (const c of order) if (board[0][c] === 0) moves.push(c);
+            return moves;
+        }
+        function makeMove(col, player) {
+            for (let r = ROWS-1; r >= 0; r--) if (board[r][col] === 0) {
+                board[r][col] = player; moveHistory.push({col, player, row:r}); return r;
+            }
+            return -1;
+        }
+        function undoMove() { if (moveHistory.length) { let m = moveHistory.pop(); board[m.row][m.col] = 0; } }
+        function checkWin() {
+            winCells = [];
+            const dirs = [[0,1],[1,0],[1,1],[-1,1]];
+            for (let r=0; r<ROWS; r++) for (let c=0; c<COLS; c++) {
+                if (!board[r][c]) continue;
+                for (let [dr,dc] of dirs) {
+                    let cells = [];
+                    for (let i=0; i<CONNECT; i++) {
+                        const nr=r+dr*i, nc=c+dc*i;
+                        if (nr<0||nr>=ROWS||nc<0||nc>=COLS||board[nr][nc]!==board[r][c]) break;
+                        cells.push([nr,nc]);
+                    }
+                    if (cells.length===CONNECT) { winCells = cells; return board[r][c]; }
+                }
+            }
+            return 0;
+        }
+        function isDraw() { return checkWin()===0 && moveHistory.length===ROWS*COLS; }
+
+        // ===================== Static Evaluation / 纯静态评估 =====================
+        function evaluateBoard(player) {
+            const opp = player===1?2:1;
+            if (checkWin()===player) return WIN_SCORE;
+            if (checkWin()===opp) return -WIN_SCORE;
+            if (isDraw()) return 0;
+            let score = 0;
+            const evalWin = (r,c,dr,dc) => {
+                let p=0, o=0;
+                for (let i=0; i<CONNECT; i++) {
+                    const v = board[r+dr*i][c+dc*i];
+                    if (v===player) p++; else if (v===opp) o++;
+                }
+                if (p>0 && o===0) { if (p===4) score+=FOUR_SCORE; else if (p===3) score+=THREE_SCORE; else if (p===2) score+=TWO_SCORE; }
+                else if (o>0 && p===0) { if (o===4) score-=FOUR_SCORE; else if (o===3) score+=OPP_THREE_SCORE; else if (o===2) score+=OPP_TWO_SCORE; }
+            };
+            for (let r=0; r<ROWS; r++) for (let c=0; c<=COLS-CONNECT; c++) evalWin(r,c,0,1);
+            for (let c=0; c<COLS; c++) for (let r=0; r<=ROWS-CONNECT; r++) evalWin(r,c,1,0);
+            for (let r=0; r<=ROWS-CONNECT; r++) for (let c=0; c<=COLS-CONNECT; c++) evalWin(r,c,1,1);
+            for (let r=CONNECT-1; r<ROWS; r++) for (let c=0; c<=COLS-CONNECT; c++) evalWin(r,c,-1,1);
+            for (let r=0; r<ROWS; r++) { if (board[r][3]===player) score+=CENTER_SCORE; else if (board[r][3]===opp) score-=CENTER_SCORE; }
+            return score;
+        }
+
+        // Threat detection (only for live analysis) / 威胁检测（仅实时分析）
+        function detectThreats(player, opp) {
+            const oppMoves = getValidMoves();
+            for (let col of oppMoves) { makeMove(col, opp); if (checkWin()===opp) { undoMove(); return -900000; } undoMove(); }
+            for (let col1 of oppMoves) {
+                makeMove(col1, opp); let forced = true;
+                const myMoves = getValidMoves();
+                for (let col2 of myMoves) {
+                    makeMove(col2, player);
+                    if (checkWin()===player) { undoMove(); forced=false; break; }
+                    let oppWinNext = false;
+                    for (let col3 of getValidMoves()) { makeMove(col3, opp); if (checkWin()===opp) { oppWinNext=true; undoMove(); break; } undoMove(); }
+                    undoMove();
+                    if (!oppWinNext) { forced=false; break; }
+                }
+                undoMove();
+                if (forced) return -800000;
+            }
+            const myMoves = getValidMoves();
+            for (let col of myMoves) { makeMove(col, player); if (checkWin()===player) { undoMove(); return 900000; } undoMove(); }
+            return null;
+        }
+        function liveEvaluateBoard(player) {
+            let threat = detectThreats(player, player===1?2:1);
+            if (threat !== null) return threat;
+            return evaluateBoard(player);
+        }
+
+        // ===================== Strict Minimax / 严格 Minimax =====================
+        function minimax(depth, isMax, player, curDepth) {
+            stats.expanded++;
+            if (stats.maxDepth < curDepth) stats.maxDepth = curDepth;
+            const w = checkWin();
+            if (w === player) return WIN_SCORE - curDepth;
+            if (w !== 0) return -WIN_SCORE + curDepth;
+            if (isDraw()) return 0;
+            if (depth === 0) { stats.leaf++; stats.evalCalls++; return evaluateBoard(player); }
+
+            const moves = getValidMoves();
+            const currentPlayer = isMax ? player : (player===1?2:1);
+            for (let col of moves) {
+                makeMove(col, currentPlayer);
+                if (checkWin() === currentPlayer) { undoMove(); return isMax ? (WIN_SCORE - curDepth) : (-WIN_SCORE + curDepth); }
+                undoMove();
+            }
+
+            if (isMax) {
+                let best = -Infinity;
+                for (let col of moves) { makeMove(col, player); best = Math.max(best, minimax(depth-1, false, player, curDepth+1)); undoMove(); }
+                return best;
+            } else {
+                let best = Infinity;
+                const opp = player===1?2:1;
+                for (let col of moves) { makeMove(col, opp); best = Math.min(best, minimax(depth-1, true, player, curDepth+1)); undoMove(); }
+                return best;
+            }
+        }
+
+        // ===================== Strict Alpha-Beta / 严格 Alpha-Beta =====================
+        function alphabeta(depth, alpha, beta, isMax, player, curDepth) {
+            stats.expanded++;
+            if (stats.maxDepth < curDepth) stats.maxDepth = curDepth;
+            const w = checkWin();
+            if (w === player) return WIN_SCORE - curDepth;
+            if (w !== 0) return -WIN_SCORE + curDepth;
+            if (isDraw()) return 0;
+            if (depth === 0) { stats.leaf++; stats.evalCalls++; return evaluateBoard(player); }
+
+            const moves = getValidMoves();
+            const currentPlayer = isMax ? player : (player===1?2:1);
+            for (let col of moves) {
+                makeMove(col, currentPlayer);
+                if (checkWin() === currentPlayer) { undoMove(); return isMax ? (WIN_SCORE - curDepth) : (-WIN_SCORE + curDepth); }
+                undoMove();
+            }
+
+            if (isMax) {
+                let best = -Infinity;
+                for (let col of moves) {
+                    makeMove(col, player); best = Math.max(best, alphabeta(depth-1, alpha, beta, false, player, curDepth+1)); undoMove();
+                    alpha = Math.max(alpha, best);
+                    if (alpha >= beta) { stats.pruned++; break; }
+                }
+                return best;
+            } else {
+                let best = Infinity;
+                const opp = player===1?2:1;
+                for (let col of moves) {
+                    makeMove(col, opp); best = Math.min(best, alphabeta(depth-1, alpha, beta, true, player, curDepth+1)); undoMove();
+                    beta = Math.min(beta, best);
+                    if (alpha >= beta) { stats.pruned++; break; }
+                }
+                return best;
+            }
+        }
+
+        function getAIMove(mode, player, depth) {
+            stats = {expanded:0, leaf:0, pruned:0, evalCalls:0, maxDepth:0, timeMs:0, score:0};
+            const t0 = performance.now();
+            const moves = getValidMoves();
+            let bestMove = moves[0], bestScore = -Infinity;
+            if (mode === 'random') { bestMove = moves[Math.floor(Math.random()*moves.length)]; stats.expanded=1; stats.leaf=1; }
+            else if (mode === 'greedy') {
+                for (let col of moves) { makeMove(col, player); let s=evaluateBoard(player); undoMove(); stats.expanded++; stats.evalCalls++; if (s>bestScore) { bestScore=s; bestMove=col; } }
+                stats.leaf=stats.expanded; stats.maxDepth=1;
+            } else if (mode === 'minimax') {
+                for (let col of moves) { makeMove(col, player); let s=minimax(depth-1, false, player, 1); undoMove(); if (s>bestScore) { bestScore=s; bestMove=col; } }
+            } else if (mode === 'alphabeta') {
+                for (let col of moves) { makeMove(col, player); let s=alphabeta(depth-1, -Infinity, Infinity, false, player, 1); undoMove(); if (s>bestScore) { bestScore=s; bestMove=col; } }
+            }
+            stats.timeMs = performance.now()-t0; stats.score = bestScore;
+            return bestMove;
+        }
+
+        // ===================== Live Analysis / 实时分析 =====================
+        let liveStats = { nodes:0 };
+        function shallowMinimax(depth, isMax, player) {
+            liveStats.nodes++;
+            const w = checkWin(); if (w===player) return 1000000; if (w!==0) return -1000000;
+            if (isDraw()) return 0;
+            if (depth === 0) return liveEvaluateBoard(player);
+            const moves = getValidMoves(); if (!moves.length) return 0;
+            if (isMax) { let best=-Infinity; for (let col of moves) { makeMove(col, player); best=Math.max(best, shallowMinimax(depth-1,false,player)); undoMove(); } return best; }
+            else { let best=Infinity; const opp=player===1?2:1; for (let col of moves) { makeMove(col, opp); best=Math.min(best, shallowMinimax(depth-1,true,player)); undoMove(); } return best; }
+        }
+        function scoreToWinRate(score) {
+            if (score>=999000) return 0.999; if (score<=-999000) return 0.001;
+            return 1/(1+Math.exp(-score/500));
+        }
+        function updateLiveAnalysis() {
+            if (gameOver) return;
+            liveStats = { nodes:0 }; const t0=performance.now();
+            const redScore = shallowMinimax(3, true, 1);
+            const redProb = scoreToWinRate(redScore);
+            const redPct=(redProb*100).toFixed(1), yelPct=((1-redProb)*100).toFixed(1);
+            document.getElementById('redBar').style.width=redPct+'%';
+            document.getElementById('yellowBar').style.width=yelPct+'%';
+            document.getElementById('redScore').textContent=(redScore>=0?'+':'')+redScore;
+            document.getElementById('yellowScore').textContent=(redScore<=0?'+':'')+(-redScore);
+            let adv='';
+            const diff=redProb-0.5;
+            if (Math.abs(diff)<0.05) adv='<span class="advantage-tag draw">⚖️ Even / 均势</span>';
+            else if (diff>0) {
+                if (redProb>0.9) adv='<span class="advantage-tag red">🔴 Red Wins / 红方必胜</span>';
+                else if (redProb>0.7) adv='<span class="advantage-tag red">🔴 Red Large Adv / 红方大优</span>';
+                else adv='<span class="advantage-tag red">🔴 Red Adv / 红方优势</span>';
+            } else {
+                if (redProb<0.1) adv='<span class="advantage-tag yellow">🟡 Yellow Wins / 黄方必胜</span>';
+                else if (redProb<0.3) adv='<span class="advantage-tag yellow">🟡 Yellow Large Adv / 黄方大优</span>';
+                else adv='<span class="advantage-tag yellow">🟡 Yellow Adv / 黄方优势</span>';
+            }
+            document.getElementById('advantageText').innerHTML=adv;
+            document.getElementById('winRateText').textContent=`Red ${redPct}% vs Yellow ${yelPct}%`;
+        }
+
+        // ===================== UI (no flicker) / 界面（无抖动） =====================
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            if (!boardEl.dataset.initialized) {
+                boardEl.innerHTML = '';
+                for (let r=0; r<ROWS; r++) for (let c=0; c<COLS; c++) {
+                    const cell = document.createElement('div'); cell.className='cell';
+                    cell.dataset.row = r; cell.dataset.col = c;
+                    cell.addEventListener('click', () => handleHumanMove(c));
+                    boardEl.appendChild(cell);
+                }
+                boardEl.dataset.initialized = 'true';
+            }
+            const cells = boardEl.children;
+            const isWin = (r,c) => winCells.some(w => w[0]===r && w[1]===c);
+            for (let i=0; i<cells.length; i++) {
+                const cell = cells[i];
+                const r = +cell.dataset.row, c = +cell.dataset.col;
+                cell.className = 'cell';
+                if (board[r][c] === 1) cell.classList.add('player1');
+                else if (board[r][c] === 2) cell.classList.add('player2');
+                if (isWin(r,c)) cell.classList.add('win-cell');
+                const clickable = !gameOver && !aiThinking && board[r][c]===0 && !(gameMode!=='pvp' && currentPlayer===2);
+                cell.style.cursor = clickable ? 'pointer' : 'default';
+            }
+            const ci = document.getElementById('colIndicators');
+            if (!ci.dataset.initialized) {
+                ci.innerHTML = '';
+                for (let c=0; c<COLS; c++) {
+                    const d = document.createElement('div'); d.className='col-btn'; d.textContent='▼';
+                    d.addEventListener('click', () => handleHumanMove(c));
+                    ci.appendChild(d);
+                }
+                ci.dataset.initialized = 'true';
+            }
+            Array.from(ci.children).forEach((d, c) => {
+                const enabled = !gameOver && !aiThinking && board[0][c]===0 && !(gameMode!=='pvp' && currentPlayer===2);
+                d.style.opacity = enabled ? '1' : '0.3';
+                d.style.cursor = enabled ? 'pointer' : 'default';
+            });
+            const st = document.getElementById('gameStatus');
+            if (winner) {
+                st.innerHTML = `<span class="status-dot ${winner===1?'red':'yellow'}"></span> 🏆 ${winner===1?'Red Wins! / 红方获胜！':'Yellow Wins! / 黄方获胜！'}`;
+            } else if (isDraw()) {
+                st.innerHTML = '🤝 Draw! / 平局！';
+            } else {
+                const col = currentPlayer===1?'Red':'Yellow';
+                const txt = gameMode==='pvp' ? '' : (currentPlayer===1?' (Human) / (玩家)':' (AI) / (AI)');
+                st.innerHTML = `<span class="status-dot ${currentPlayer===1?'red':'yellow'}"></span> ${col}'s turn / ${col}回合${txt}`;
+            }
+            document.getElementById('btnUndo').disabled = moveHistory.length===0||gameOver||aiThinking;
+            document.getElementById('btnAiMove').disabled = gameOver||aiThinking||gameMode==='pvp'||(gameMode!=='pvp'&&currentPlayer===1);
+            updatePauseButtonVisibility();
+            updateLiveAnalysis();
+        }
+        function updateStatsPanel() {
+            const p = document.getElementById('statsPanel');
+            if (stats.expanded===0) { p.innerHTML='<span class="label">Waiting for AI... / 等待 AI 走棋</span>'; return; }
+            p.innerHTML = `Expanded / 展开: ${stats.expanded.toLocaleString()} | Leaves / 叶子: ${stats.leaf.toLocaleString()} | Pruned / 剪枝: ${stats.pruned.toLocaleString()} | Evals / 评估: ${stats.evalCalls.toLocaleString()} | Depth / 深度: ${stats.maxDepth} | Score / 分数: ${stats.score} | ${stats.timeMs.toFixed(1)}ms`;
+        }
+        function updatePauseButtonVisibility() {
+            const vis = gameMode==='aivsai' || (gameMode!=='pvp' && !gameOver);
+            document.getElementById('btnPause').style.display = vis ? 'inline-block' : 'none';
+            document.getElementById('speedControl').style.display = gameMode==='aivsai' ? 'flex' : 'none';
+            if (!vis) { aiPaused=false; if (aiTimeoutId) { clearTimeout(aiTimeoutId); aiTimeoutId=null; } document.getElementById('btnPause').textContent='⏸️ Pause / 暂停'; document.getElementById('btnPause').classList.remove('paused'); }
+        }
+        function togglePause() {
+            aiPaused=!aiPaused; const btn=document.getElementById('btnPause');
+            if (aiPaused) { btn.textContent='▶️ Resume / 继续'; btn.classList.add('paused'); if (aiTimeoutId) clearTimeout(aiTimeoutId); }
+            else { btn.textContent='⏸️ Pause / 暂停'; btn.classList.remove('paused'); if (gameMode==='aivsai'&&!gameOver) aiMove(); else if (gameMode!=='pvp'&&currentPlayer===2&&!gameOver) aiMove(); }
+        }
+        function updateSpeed() { aiDelay = +document.getElementById('speedSlider').value; document.getElementById('speedLabel').textContent = (aiDelay/1000).toFixed(1)+'s'; }
+
+        function handleHumanMove(col) {
+            if (gameOver||aiThinking||aiPaused) return;
+            if (board[0][col]!==0) { showToast('Column full! / 该列已满'); return; }
+            if (gameMode!=='pvp'&&currentPlayer===2) return;
+            makeMove(col, currentPlayer); renderBoard();
+            winner = checkWin(); if (winner||isDraw()) { gameOver=true; renderBoard(); return; }
+            currentPlayer = currentPlayer===1?2:1; renderBoard();
+            if (gameMode!=='pvp'&&currentPlayer===2) aiTimeoutId = setTimeout(aiMove, 300);
+        }
+        function aiMove() {
+            if (gameOver||aiThinking||aiPaused) return;
+            if (gameMode==='pvp') return;
+            if (currentPlayer===1 && gameMode!=='aivsai') return;
+            aiThinking = true; renderBoard();
+            document.getElementById('statsPanel').innerHTML = '<span style="color:#f0c040;">🤖 AI thinking... / AI 思考中</span>';
+            aiTimeoutId = setTimeout(()=>{
+                if (aiPaused) { aiThinking=false; return; }
+                let mode = gameMode;
+                if (gameMode==='aivsai') mode = currentPlayer===1 ? document.getElementById('ai1Type').value : document.getElementById('ai2Type').value;
+                const col = getAIMove(mode, currentPlayer, searchDepth);
+                makeMove(col, currentPlayer); aiThinking=false; renderBoard(); updateStatsPanel();
+                winner = checkWin(); if (winner||isDraw()) { gameOver=true; renderBoard(); return; }
+                currentPlayer = currentPlayer===1?2:1; renderBoard();
+                if (gameMode==='aivsai'&&!gameOver&&!aiPaused) aiTimeoutId = setTimeout(aiMove, aiDelay);
+            }, 100);
+        }
+        function switchMode(mode) {
+            gameMode = mode;
+            document.getElementById('depthSetting').style.display = (['minimax','alphabeta','aivsai'].includes(mode))?'flex':'none';
+            document.getElementById('ai1Setting').style.display = mode==='aivsai'?'flex':'none';
+            document.getElementById('ai2Setting').style.display = mode==='aivsai'?'flex':'none';
+            resetGame();
+        }
+        function undoMoveAction() {
+            if (gameOver||aiThinking||aiPaused) return;
+            if (moveHistory.length===0) return;
+            if (gameMode!=='pvp' && moveHistory.length>=2) { undoMove(); undoMove(); }
+            else if (gameMode==='pvp') { undoMove(); currentPlayer = currentPlayer===1?2:1; }
+            else return;
+            winner=0; gameOver=false; winCells=[]; renderBoard();
+            document.getElementById('statsPanel').innerHTML = 'Undone / 已悔棋';
+        }
+        function resetGame() {
+            if (aiTimeoutId) { clearTimeout(aiTimeoutId); aiTimeoutId=null; }
+            aiPaused = false; document.getElementById('btnPause').textContent='⏸️ Pause / 暂停'; document.getElementById('btnPause').classList.remove('paused');
+            const boardEl = document.getElementById('board');
+            if (boardEl.dataset.initialized) {
+                const cells = boardEl.children;
+                for (let cell of cells) cell.className = 'cell';
+                boardEl.dataset.initialized = '';
+            }
+            initBoard(); searchDepth = +document.getElementById('depth').value || 6; updateSpeed();
+            if (gameMode==='aivsai') { renderBoard(); aiTimeoutId = setTimeout(aiMove, 500); }
+            else if (gameMode!=='pvp') { renderBoard(); if (currentPlayer===2) aiTimeoutId = setTimeout(aiMove, 300); }
+            else { renderBoard(); document.getElementById('statsPanel').innerHTML='<span class="label">Waiting for game... / 等待游戏开始</span>'; }
+        }
+        function showToast(msg) { const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),2000); }
+
+        // ===================== Benchmark (async) / 基准测试（异步） =====================
+        let benchRunning = false;
+        function runBenchmark() {
+            if (benchRunning) return;
+            benchRunning = true;
+            const depth = +document.getElementById('benchDepth').value || 6;
+            const games = +document.getElementById('benchGames').value || 10;
+            const panel = document.getElementById('benchmarkPanel');
+            panel.innerHTML = '<span style="color:#f0c040;">⏳ Preparing... / 准备中</span>';
+
+            const matchups = [
+                ['Random','random','Greedy','greedy'],
+                ['Greedy','greedy','Minimax','minimax'],
+                ['Minimax','minimax','AlphaBeta','alphabeta']
+            ];
+            const results = [];
+            let mIdx = 0, gIdx = 0;
+            let w=0, l=0, d=0, t1=0, n1=0, p1=0, t2=0, n2=0, p2=0;
+            let curMatch = null;
+
+            function nextGame() {
+                if (gIdx >= games) {
+                    results.push({
+                        matchup: `${curMatch[0]} vs ${curMatch[2]}`,
+                        winRate: (100*w/games).toFixed(1),
+                        t1: (t1/games).toFixed(1), n1: Math.round(n1/games).toLocaleString(), p1: Math.round(p1/games).toLocaleString(),
+                        t2: (t2/games).toFixed(1), n2: Math.round(n2/games).toLocaleString(), p2: Math.round(p2/games).toLocaleString()
+                    });
+                    mIdx++;
+                    if (mIdx >= matchups.length) {
+                        let html = '<table><tr><th>Matchup / 对局</th><th>Win% / 胜率</th><th>AI1 Time / 时间</th><th>AI1 Nodes / 节点</th><th>AI1 Pruned / 剪枝</th><th>AI2 Time / 时间</th><th>AI2 Nodes / 节点</th><th>AI2 Pruned / 剪枝</th></tr>';
+                        for (let r of results) html += `<tr><td>${r.matchup}</td><td>${r.winRate}%</td><td>${r.t1}ms</td><td>${r.n1}</td><td>${r.p1}</td><td>${r.t2}ms</td><td>${r.n2}</td><td>${r.p2}</td></tr>`;
+                        html += '</table>'; panel.innerHTML = html; benchRunning = false; return;
+                    }
+                    w=0; l=0; d=0; t1=0; n1=0; p1=0; t2=0; n2=0; p2=0; gIdx=0;
+                }
+                curMatch = matchups[mIdx];
+                panel.innerHTML = `<span style="color:#f0c040;">⏳ Running / 运行: ${curMatch[0]} vs ${curMatch[2]} (${gIdx+1}/${games})</span>`;
+                initBoard();
+                let first = gIdx%2===0, cp=1;
+                function step() {
+                    if (checkWin() || isDraw()) {
+                        let wc=checkWin();
+                        if (wc===0) d++; else if ((wc===1&&first)||(wc===2&&!first)) w++; else l++;
+                        gIdx++; setTimeout(nextGame, 0); return;
+                    }
+                    let isA1 = (cp===1&&first)||(cp===2&&!first);
+                    let mode = isA1 ? curMatch[1] : curMatch[3];
+                    let col = getAIMove(mode, cp, depth);
+                    if (isA1) { t1+=stats.timeMs; n1+=stats.expanded; p1+=stats.pruned; }
+                    else { t2+=stats.timeMs; n2+=stats.expanded; p2+=stats.pruned; }
+                    makeMove(col, cp); cp = cp===1?2:1;
+                    setTimeout(step, 0);
+                }
+                step();
+            }
+            nextGame();
+        }
+
+        updateSpeed(); initBoard();
+        const boardEl = document.getElementById('board');
+        boardEl.innerHTML = '';
+        for (let r=0; r<ROWS; r++) for (let c=0; c<COLS; c++) {
+            const cell = document.createElement('div'); cell.className='cell';
+            cell.dataset.row = r; cell.dataset.col = c;
+            cell.addEventListener('click', () => handleHumanMove(c));
+            boardEl.appendChild(cell);
+        }
+        boardEl.dataset.initialized = 'true';
+        const ci = document.getElementById('colIndicators');
+        ci.innerHTML = '';
+        for (let c=0; c<COLS; c++) {
+            const d = document.createElement('div'); d.className='col-btn'; d.textContent='▼';
+            d.addEventListener('click', () => handleHumanMove(c));
+            ci.appendChild(d);
+        }
+        ci.dataset.initialized = 'true';
+        renderBoard();
+        document.getElementById('statsPanel').innerHTML = '<span class="label">AI vs AI in progress... / AI 对战进行中</span>';
+        aiTimeoutId = setTimeout(aiMove, 500);
+    </script>
+</body>
+</html>
